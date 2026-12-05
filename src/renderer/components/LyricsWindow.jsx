@@ -190,14 +190,14 @@ const LyricLine = memo(function LyricLine({
       {trimmed ? (
         <>
           <span
-            className="block"
+            className="block lyric-text-block"
             data-justify-candidate={canJustifyMain ? "true" : undefined}
           >
             <FlipTokens text={trimmed} />
           </span>
           {showTranslation && translation && (
             <span
-              className={`block font-normal mt-0.5 leading-snug ${subColorClass} ${subSizeClass}`}
+              className={`block lyric-text-block font-normal mt-0.5 leading-snug ${subColorClass} ${subSizeClass}`}
               data-justify-candidate={canJustifySub ? "true" : undefined}
             >
               <FlipTokens text={translation} />
@@ -424,7 +424,7 @@ export default function LyricsWindow() {
         isProgrammaticScrollRef.current = false;
       }
     };
-  }, [activeLine, userScrolled, scrollToActiveLine, showTranslation, hasTranslation]);
+  }, [activeLine, userScrolled, scrollToActiveLine, showTranslation, hasTranslation, textAlign]);
 
   // Helper to measure pixel distance between the active line's center and the scroll container's center
   const getActiveLineCenterDistance = useCallback(() => {

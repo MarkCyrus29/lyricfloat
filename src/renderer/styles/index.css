@@ -74,6 +74,12 @@
 
 .lyric-align-justify {
   transform-origin: center center;
+  text-align-last: center;
+}
+
+.lyric-align-justify .lyric-text-block {
+  max-width: min(82%, 26rem);
+  margin-inline: auto;
 }
 
 .lyric-align-center.lyric-line-bouncy-active {
@@ -85,11 +91,11 @@
 }
 
 .lyric-align-justify.lyric-line-bouncy-active {
-  transform: translate3d(0, 0, 0) scale(1.02);
+  transform: translate3d(0, 0, 0) scale(1.04);
 }
 
 /* Smart single-line justify applied only to single-line lyrics with 4+ words */
-.lyric-justify-last {
+.lyric-align-justify .lyric-justify-last {
   text-align-last: justify;
 }
 
