@@ -1,4 +1,12 @@
-import React, { useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
+import React, {
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useMemo,
+  useCallback,
+  memo,
+} from "react";
 import { useApp } from "../context/AppContext.jsx";
 import {
   TriangleAlert,
@@ -8,9 +16,27 @@ import {
   Settings,
   LocateFixed,
   GripHorizontal,
+  TextAlignStart,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignJustify,
 } from "lucide-react";
 import StateScreen from "./StateScreen.jsx";
 import CloseButton from "./CloseButton.jsx";
+import {
+  normalizeTextAlign,
+  getNextTextAlign,
+  getTextAlignMeta,
+  isSingleLineJustifyCandidate,
+  tokenizeForFlip,
+} from "../utils/textAlign.js";
+
+const TEXT_ALIGN_ICONS = {
+  left: TextAlignStart,
+  center: TextAlignCenter,
+  right: TextAlignEnd,
+  justify: TextAlignJustify,
+};
 
 const FONT_SIZES = {
   small: {
@@ -94,10 +120,24 @@ function findActiveLineIndex(lines, posSeconds) {
   return result;
 }
 
+const FlipTokens = memo(function FlipTokens({ text }) {
+  const tokens = useMemo(() => tokenizeForFlip(text), [text]);
+  return tokens.map((part, idx) =>
+    part.type === "space" ? (
+      <React.Fragment key={idx}> </React.Fragment>
+    ) : (
+      <span key={idx} data-flip-token="" className="lyric-flip-token">
+        {part.value}
+      </span>
+    )
+  );
+});
+
 const LyricLine = memo(function LyricLine({
   text,
   translation,
   showTranslation,
+  textAlign,
   isActive,
   isPast,
   isTransparent,
@@ -109,6 +149,15 @@ const LyricLine = memo(function LyricLine({
   activeRef,
 }) {
   const trimmed = text?.trim();
+  const alignMeta = getTextAlignMeta(textAlign);
+  const canJustifyMain =
+    textAlign === "justify" && isSingleLineJustifyCandidate(trimmed);
+  const canJustifySub =
+    textAlign === "justify" &&
+    showTranslation &&
+    Boolean(translation) &&
+    isSingleLineJustifyCandidate(translation);
+
   let stateMotionClass = "";
   if (bouncy) {
     if (isActive) {
@@ -123,7 +172,9 @@ const LyricLine = memo(function LyricLine({
   return (
     <p
       ref={isActive ? activeRef : null}
-      className={`lyric-line ${bouncy ? "lyric-line-bouncy" : ""} ${stateMotionClass} ${
+      className={`lyric-line ${alignMeta.textClass} ${alignMeta.lineClass} ${
+        bouncy ? "lyric-line-bouncy" : ""
+      } ${stateMotionClass} ${
         isActive ? "py-3.5 font-semibold" : "py-2 font-normal"
       } cursor-grab active:cursor-grabbing select-none ${colorClass} ${sizeClass} ${
         isTransparent ? (isActive ? "px-5" : "px-2.5") : ""
@@ -138,17 +189,25 @@ const LyricLine = memo(function LyricLine({
     >
       {trimmed ? (
         <>
-          <span className="block">{trimmed}</span>
+          <span
+            className="block"
+            data-justify-candidate={canJustifyMain ? "true" : undefined}
+          >
+            <FlipTokens text={trimmed} />
+          </span>
           {showTranslation && translation && (
             <span
               className={`block font-normal mt-0.5 leading-snug ${subColorClass} ${subSizeClass}`}
+              data-justify-candidate={canJustifySub ? "true" : undefined}
             >
-              {translation}
+              <FlipTokens text={translation} />
             </span>
           )}
         </>
       ) : (
-        <Music className="inline-block w-4 h-4 opacity-75 align-middle" />
+        <span data-flip-token="" className="lyric-flip-token">
+          <Music className="inline-block w-4 h-4 opacity-75 align-middle" />
+        </span>
       )}
     </p>
   );
@@ -171,12 +230,17 @@ export default function LyricsWindow() {
   const isProgrammaticScrollRef = useRef(false);
   const hasLeftSyncZoneRef = useRef(false);
   const snapSettleTimerRef = useRef(null);
+  const flipSnapshotRef = useRef(null);
+  const activeFlipAnimsRef = useRef([]);
   const [hovering, setHovering] = useState(false);
   const [userScrolled, setUserScrolled] = useState(false);
   const isTransparent = settings.bgColor === "transparent";
   const bouncy = settings.bouncyLyrics !== false;
   const showTranslation = settings.showTranslation !== false;
   const hasTranslation = Boolean(lyrics?.needsTranslation);
+  const textAlign = normalizeTextAlign(settings.textAlign);
+  const alignMeta = getTextAlignMeta(textAlign);
+  const AlignIcon = TEXT_ALIGN_ICONS[textAlign] || TextAlignStart;
 
   const bgMode = settings.bgMode || "album";
 
@@ -430,7 +494,7 @@ export default function LyricsWindow() {
 
   // Full-window drag via pointer capture + main-process bounds tracking (preserves mouse-wheel scrolling everywhere)
   const handleWindowPointerDown = useCallback((e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.ctrlKey) return;
     if (e.target.closest("button, a, input, select, textarea, [data-no-drag]")) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -459,6 +523,181 @@ export default function LyricsWindow() {
   }, []);
 
   const fontSize = FONT_SIZES[settings.fontSize] || FONT_SIZES.medium;
+
+  const cancelFlipAnimations = useCallback(() => {
+    if (activeFlipAnimsRef.current.length === 0) return;
+    for (const anim of activeFlipAnimsRef.current) {
+      try {
+        anim.cancel();
+      } catch {}
+    }
+    activeFlipAnimsRef.current = [];
+  }, []);
+
+  // Apply text-align-last: justify only to single-line candidates (4+ words) so wrapped lines keep clean trailing lines
+  const syncJustifyLastLine = useCallback((isJustify) => {
+    const container = scrollRef.current;
+    if (!container) return;
+
+    if (!isJustify) {
+      const justifiedEls = container.querySelectorAll(".lyric-justify-last");
+      for (const el of justifiedEls) {
+        el.classList.remove("lyric-justify-last");
+      }
+      return;
+    }
+
+    const candidates = container.querySelectorAll("[data-justify-candidate='true']");
+    const measurements = [];
+    for (const el of candidates) {
+      const computed = window.getComputedStyle(el);
+      let lineHeight = parseFloat(computed.lineHeight);
+      if (!Number.isFinite(lineHeight)) {
+        const fontSizePx = parseFloat(computed.fontSize) || 16;
+        lineHeight = fontSizePx * 1.4;
+      }
+      // offsetHeight ignores parent bouncy scale() so single-line detection stays exact
+      const isSingleLine = el.offsetHeight > 0 && el.offsetHeight <= lineHeight * 1.45;
+      measurements.push([el, isSingleLine]);
+    }
+    for (const [el, isSingleLine] of measurements) {
+      el.classList.toggle("lyric-justify-last", isSingleLine);
+    }
+  }, []);
+
+  const captureFlipSnapshot = useCallback(() => {
+    const container = scrollRef.current;
+    if (!container) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+
+    const viewportRect = container.getBoundingClientRect();
+    const buffer = 80;
+    const lines = container.querySelectorAll(".lyric-line");
+    const rects = new Map();
+
+    for (const line of lines) {
+      const lRect = line.getBoundingClientRect();
+      if (lRect.bottom < viewportRect.top - buffer || lRect.top > viewportRect.bottom + buffer) {
+        continue;
+      }
+      const tokens = line.querySelectorAll("[data-flip-token]");
+      for (const token of tokens) {
+        const r = token.getBoundingClientRect();
+        rects.set(token, { left: r.left, top: r.top });
+      }
+    }
+
+    flipSnapshotRef.current = rects;
+  }, []);
+
+  // Smooth viewport-scoped FLIP transition whenever text alignment cycles
+  useLayoutEffect(() => {
+    const isJustify = textAlign === "justify";
+    const snapshot = flipSnapshotRef.current;
+    flipSnapshotRef.current = null;
+
+    if (snapshot && snapshot.size > 0) {
+      cancelFlipAnimations();
+    }
+
+    syncJustifyLastLine(isJustify);
+
+    if (!snapshot || snapshot.size === 0) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+
+    const scaleCache = new Map();
+    const getLineScale = (token) => {
+      const line = token.closest(".lyric-line");
+      if (!line) return { scaleX: 1, scaleY: 1 };
+      let cached = scaleCache.get(line);
+      if (!cached) {
+        const transform = window.getComputedStyle(line).transform;
+        if (transform && transform !== "none" && typeof DOMMatrix !== "undefined") {
+          const matrix = new DOMMatrix(transform);
+          cached = { scaleX: matrix.a || 1, scaleY: matrix.d || 1 };
+        } else {
+          cached = { scaleX: 1, scaleY: 1 };
+        }
+        scaleCache.set(line, cached);
+      }
+      return cached;
+    };
+
+    const animationsToStart = [];
+    for (const [token, oldRect] of snapshot.entries()) {
+      if (!token.isConnected) continue;
+      const newRect = token.getBoundingClientRect();
+      const { scaleX, scaleY } = getLineScale(token);
+      const dx = (oldRect.left - newRect.left) / (scaleX || 1);
+      const dy = (oldRect.top - newRect.top) / (scaleY || 1);
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      animationsToStart.push([token, dx, dy]);
+    }
+
+    const duration = bouncy ? 420 : 340;
+    const easing = bouncy
+      ? "cubic-bezier(0.22, 1.08, 0.36, 1)"
+      : "cubic-bezier(0.22, 1, 0.36, 1)";
+
+    const started = [];
+    for (const [token, dx, dy] of animationsToStart) {
+      if (typeof token.animate !== "function") continue;
+      const anim = token.animate(
+        [
+          { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+          { transform: "translate3d(0, 0, 0)" },
+        ],
+        { duration, easing, fill: "none" }
+      );
+      anim.onfinish = () => {
+        const idx = activeFlipAnimsRef.current.indexOf(anim);
+        if (idx !== -1) activeFlipAnimsRef.current.splice(idx, 1);
+      };
+      started.push(anim);
+    }
+    activeFlipAnimsRef.current = started;
+  }, [textAlign, bouncy, cancelFlipAnimations, syncJustifyLastLine]);
+
+  // Keep smart single-line justify accurate when lyrics, font size, active line, transparent padding, or translations update
+  useLayoutEffect(() => {
+    if (textAlign !== "justify") return;
+    syncJustifyLastLine(true);
+  }, [textAlign, lyrics, settings.fontSize, isTransparent, showTranslation, hasTranslation, activeLine, syncJustifyLastLine]);
+
+  // Re-evaluate single-line justify on window resize while in justify mode
+  useEffect(() => {
+    if (textAlign !== "justify") return;
+    const container = scrollRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+
+    let rafId = null;
+    const observer = new ResizeObserver(() => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncJustifyLastLine(true);
+      });
+    });
+    observer.observe(container);
+
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
+  }, [textAlign, lyrics, syncJustifyLastLine]);
+
+  // Cancel any in-flight FLIP animations when song/lyrics change or component unmounts
+  useEffect(() => {
+    cancelFlipAnimations();
+    flipSnapshotRef.current = null;
+    return () => cancelFlipAnimations();
+  }, [song?.title, song?.artist, lyrics, cancelFlipAnimations]);
+
+  const cycleTextAlign = useCallback(() => {
+    captureFlipSnapshot();
+    const next = getNextTextAlign(textAlign);
+    updateSetting("textAlign", next);
+  }, [captureFlipSnapshot, textAlign, updateSetting]);
 
   const toggleTransparent = () => {
     const newVal = isTransparent ? "rgba(18,18,18,0.92)" : "transparent";
@@ -601,6 +840,7 @@ export default function LyricsWindow() {
                 text={line.text}
                 translation={line.translation}
                 showTranslation={hasTranslation && showTranslation}
+                textAlign={textAlign}
                 isActive={isActive}
                 isPast={isPast}
                 isTransparent={isTransparent}
@@ -630,12 +870,22 @@ export default function LyricsWindow() {
           }`}
       >
         {/* Song info */}
-        <div className="flex-1 min-w-[100px]">
+        <div className="flex-1 min-w-0">
           <p className={`${tColors.base} text-sm font-semibold truncate`}>
             {song.title}
           </p>
           <p className={`${tColors.o60} text-xs truncate`}>{song.artist}</p>
         </div>
+
+        {/* Text alignment cycle button (sits next to TRANSLATE when visible, else next to FILL/CLEAR) */}
+        <button
+          onClick={cycleTextAlign}
+          className={`no-drag cursor-pointer flex-shrink-0 p-1 rounded bg-white/10 hover:bg-white/20 active:scale-95 ${tColors.base} transition-all flex items-center justify-center`}
+          title={`Text alignment: ${alignMeta.label} (click to cycle)`}
+          aria-label={`Text alignment: ${alignMeta.label}`}
+        >
+          <AlignIcon key={textAlign} size={16} className="align-icon-pop" />
+        </button>
 
         {/* Translate toggle (ONLY shown when song language differs from user's preferredLanguage) */}
         {hasTranslation && (

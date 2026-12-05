@@ -39,7 +39,16 @@ export default function SettingsWindow() {
   const [bgMode, setBgMode] = useState(DEFAULT_SETTINGS.bgMode)
   const [loaded, setLoaded] = useState(false)
 
-  const originalSettings = useRef({ ...DEFAULT_SETTINGS })
+  const originalSettings = useRef({
+    alwaysOnTop: DEFAULT_SETTINGS.alwaysOnTop,
+    hideWhenPaused: DEFAULT_SETTINGS.hideWhenPaused,
+    bouncyLyrics: DEFAULT_SETTINGS.bouncyLyrics,
+    preferredLanguage: DEFAULT_SETTINGS.preferredLanguage,
+    fontSize: DEFAULT_SETTINGS.fontSize,
+    opacity: DEFAULT_SETTINGS.opacity,
+    bgColor: DEFAULT_SETTINGS.bgColor,
+    bgMode: DEFAULT_SETTINGS.bgMode
+  })
   const langDropdownRef = useRef(null)
 
   // Close custom language menu when clicking outside or pressing Escape
@@ -79,8 +88,14 @@ export default function SettingsWindow() {
         if (s.bgMode !== undefined) setBgMode(s.bgMode)
 
         originalSettings.current = {
-          ...DEFAULT_SETTINGS,
-          ...s
+          alwaysOnTop: s.alwaysOnTop ?? DEFAULT_SETTINGS.alwaysOnTop,
+          hideWhenPaused: s.hideWhenPaused ?? DEFAULT_SETTINGS.hideWhenPaused,
+          bouncyLyrics: s.bouncyLyrics ?? DEFAULT_SETTINGS.bouncyLyrics,
+          preferredLanguage: s.preferredLanguage ?? DEFAULT_SETTINGS.preferredLanguage,
+          fontSize: s.fontSize ?? DEFAULT_SETTINGS.fontSize,
+          opacity: s.opacity ?? DEFAULT_SETTINGS.opacity,
+          bgColor: s.bgColor ?? DEFAULT_SETTINGS.bgColor,
+          bgMode: s.bgMode ?? DEFAULT_SETTINGS.bgMode
         }
       }
 
@@ -429,7 +444,9 @@ export default function SettingsWindow() {
 
         {/* About */}
         <div className="text-center text-white/30 text-xs space-y-1">
-          <p className="text-white/50 font-medium">LyricFloat v1.3.0</p>
+          <p className="text-white/50 font-medium">
+            LyricFloat v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0'}
+          </p>
           <p>Lyrics from LRCLIB, NetEase Cloud Music and lyrics.ovh</p>
           <p>Made by <span onClick={() => window.electronAPI.openExternal('https://markcyruss.com')} className="text-green-500 hover:text-green-400 underline underline-offset-2 cursor-pointer">markcyruss.com</span></p>
         </div>

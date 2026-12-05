@@ -24,6 +24,7 @@ const store = new Store({
     bouncyLyrics: true,
     preferredLanguage: 'en',
     showTranslation: true,
+    textAlign: 'left',
     lyricsBounds: { width: 420, height: 600 }
   }
 })
@@ -38,7 +39,8 @@ const settingsCache = {
   bgMode: store.get('bgMode', 'album'),
   bouncyLyrics: store.get('bouncyLyrics', true),
   preferredLanguage: store.get('preferredLanguage', 'en'),
-  showTranslation: store.get('showTranslation', true)
+  showTranslation: store.get('showTranslation', true),
+  textAlign: store.get('textAlign', 'left')
 }
 
 let lyricsWindow = null
@@ -119,6 +121,7 @@ function createLyricsWindow() {
     skipTaskbar: true,
     resizable: true,
     hasShadow: false,
+    acceptFirstMouse: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,
@@ -143,6 +146,8 @@ function createLyricsWindow() {
   // without changing the visible window size, fixing the bug where buttons stop responding
   // until the window is manually resized.
   const refreshWindowHitTest = () => {
+    // WM_NCHITTEST / DWM idle hit-test refresh is Windows-only; skip on macOS to avoid 1px resize pulses
+    if (process.platform !== 'win32') return
     if (!lyricsWindow || lyricsWindow.isDestroyed() || !lyricsWindow.isVisible() || lyricsWindow.isMinimized()) {
       return
     }
@@ -253,6 +258,7 @@ function createSettingsWindow() {
     transparent: false,
     alwaysOnTop: false,
     resizable: false,
+    acceptFirstMouse: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,
@@ -287,8 +293,9 @@ function createTray() {
   if (fs.existsSync(iconPath)) {
     icon = nativeImage.createFromPath(iconPath)
     const size = icon.getSize()
-    if (size.width > 32 || size.height > 32) {
-      icon = icon.resize({ width: 32, height: 32, quality: 'good' })
+    const targetSize = process.platform === 'darwin' ? 20 : 32
+    if (size.width > targetSize || size.height > targetSize) {
+      icon = icon.resize({ width: targetSize, height: targetSize, quality: 'good' })
     }
   } else {
     icon = nativeImage.createFromDataURL(
@@ -342,7 +349,8 @@ const ALLOWED_SETTINGS_KEYS = new Set([
   'bgMode',
   'bouncyLyrics',
   'preferredLanguage',
-  'showTranslation'
+  'showTranslation',
+  'textAlign'
 ])
 
 let rawCurrentLyrics = null
@@ -487,10 +495,10 @@ function setupIPC() {
         lastX = pt.x
         lastY = pt.y
         lyricsWindow.setBounds({
-          x: startBounds.x + (pt.x - startCursor.x),
-          y: startBounds.y + (pt.y - startCursor.y),
-          width: startBounds.width,
-          height: startBounds.height
+          x: Math.round(startBounds.x + (pt.x - startCursor.x)),
+          y: Math.round(startBounds.y + (pt.y - startCursor.y)),
+          width: Math.round(startBounds.width),
+          height: Math.round(startBounds.height)
         })
       }
     }, 8)
@@ -658,8 +666,9 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => ensureLyricsWindowOnScreen())
   screen.on('display-metrics-changed', () => ensureLyricsWindowOnScreen())
 
-  // When PC resumes from sleep or screen unlock, force a hit-test region refresh on the lyrics window
+  // When PC resumes from sleep or screen unlock, force a hit-test region refresh on the lyrics window (Windows-only)
   const onSystemWake = () => {
+    if (process.platform !== 'win32') return
     if (!lyricsWindow || lyricsWindow.isDestroyed() || !lyricsWindow.isVisible()) return
     try {
       const b = lyricsWindow.getBounds()
@@ -671,7 +680,12 @@ app.whenReady().then(() => {
   powerMonitor.on('unlock-screen', onSystemWake)
 
   app.on('activate', () => {
-    if (!lyricsWindow) createLyricsWindow()
+    if (!lyricsWindow || lyricsWindow.isDestroyed()) {
+      createLyricsWindow()
+    } else {
+      lyricsWindow.show()
+      lyricsWindow.focus()
+    }
   })
 })
 

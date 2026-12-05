@@ -8,5 +8,6 @@ export const DEFAULT_SETTINGS = {
   bgMode: 'album',
   bouncyLyrics: true,
   preferredLanguage: 'en',
-  showTranslation: true
+  showTranslation: true,
+  textAlign: 'left'
 }

@@ -6,7 +6,7 @@ Built with Electron, React, and Tailwind CSS.
 
 ## Features
 
-* **Always-on-Top Overlay:** Floats above your other applications with adjustable opacity, transparent mode, and full-window dragging from anywhere on the overlay.
+* **Always-on-Top Overlay:** Floats above your other applications with adjustable opacity, transparent mode, full-window dragging from anywhere on the overlay, and a quick text-alignment cycler (left, center, right, justified) with smooth transitions.
 * **Real-Time Sync & Free Scrolling:** Automatically syncs and scrolls with the active track (with optional bouncy spring animations). You can also scroll freely through lyrics at any time—scroll back near the active line to magnetically snap into sync, or click the floating **Sync** button.
 * **Auto Lyric Translations:** Displays Spotify-style translation subtitles below lyrics for songs that aren't in your preferred language (supporting Japanese, Filipino/Taglish, Korean, Spanish, Chinese, and more), with a quick **TRANSLATE** toggle in the header.
 * **Cross-Platform Music Detection:** Automatically detects active playback from Spotify, Apple Music, local media players, and web browsers (YouTube, SoundCloud, etc.) on both Windows and macOS.

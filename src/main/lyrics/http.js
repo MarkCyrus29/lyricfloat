@@ -1,7 +1,8 @@
 import { app } from 'electron'
 
 function getUserAgent() {
-  const version = (app && typeof app.getVersion === 'function') ? app.getVersion() : '1.3.0'
+  const fallbackVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0'
+  const version = (app && typeof app.getVersion === 'function') ? app.getVersion() : fallbackVersion
   return `LyricFloat/${version} (https://github.com/MarkCyrus29/lyricfloat)`
 }
 

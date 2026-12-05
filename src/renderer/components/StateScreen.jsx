@@ -4,7 +4,7 @@ import CloseButton from './CloseButton.jsx'
 
 export default function StateScreen({ background, isTransparent, tColors, children }) {
   const handlePointerDown = useCallback((e) => {
-    if (e.button !== 0) return
+    if (e.button !== 0 || e.ctrlKey) return
     if (e.target.closest('button, a, input, select, textarea, [data-no-drag]')) return
     try {
       e.currentTarget.setPointerCapture(e.pointerId)

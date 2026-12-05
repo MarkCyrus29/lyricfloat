@@ -59,6 +59,69 @@
   transform: translate3d(0, 0, 0) scale(1);
 }
 
+/* ---- Alignment-aware transform origins & bouncy emphasis ---- */
+.lyric-align-left {
+  transform-origin: left center;
+}
+
+.lyric-align-center {
+  transform-origin: center center;
+}
+
+.lyric-align-right {
+  transform-origin: right center;
+}
+
+.lyric-align-justify {
+  transform-origin: center center;
+}
+
+.lyric-align-center.lyric-line-bouncy-active {
+  transform: translate3d(0, 0, 0) scale(1.04);
+}
+
+.lyric-align-right.lyric-line-bouncy-active {
+  transform: translate3d(-6px, 0, 0) scale(1.04);
+}
+
+.lyric-align-justify.lyric-line-bouncy-active {
+  transform: translate3d(0, 0, 0) scale(1.02);
+}
+
+/* Smart single-line justify applied only to single-line lyrics with 4+ words */
+.lyric-justify-last {
+  text-align-last: justify;
+}
+
+/* Animatable inline token for smooth FLIP alignment transitions */
+.lyric-flip-token {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+/* Tactile icon swap micro-animation for the alignment cycle button */
+@keyframes alignIconPop {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.align-icon-pop {
+  animation: alignIconPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .align-icon-pop {
+    animation: none;
+  }
+}
+
 /* ---- Base body reset ---- */
 body {
   margin: 0;
